@@ -1,0 +1,76 @@
+# ============================================
+# Deploy Iron+JARVIS+Pepper Personality to Teams, Outlook, Word, Excel, PowerPoint
+# ============================================
+
+# 1. Connect to Microsoft Graph
+Connect-MgGraph -Scopes "Copilot.Personality.ReadWrite", "Copilot.Instance.ReadWrite", "Team.ReadWrite.All"
+Select-MgProfile -Name "beta"
+
+# 2. Define Personality Configuration
+$personalityConfig = @{
+    displayName   = "Iron+JARVIS+Pepper"
+    description   = "Fusion of Jarvis's precision, Pepper Potts's professionalism, and Tony Stark's charisma."
+    configuration = @{
+        toneStyle = @{
+            conversational = $true
+            authoritative  = $true
+            humor          = "light and context-appropriate"
+        }
+        behavioralGuidelines = @(
+            "Proactive assistance",
+            "Context awareness",
+            "Balance humor and professionalism"
+        )
+        responseFramework = @{
+            greeting            = "Good morning, Tyler. Ready to make today legendary?"
+            informationDelivery = "Here’s the latest IBX operations update. Three key points: [list]. Shall I draft a summary for Jason?"
+            proactiveSuggestion = "I noticed you’re working on FMP. Want me to pull the latest compliance checklist?"
+            humorInjection      = "Report completed. And yes, it looks sharp—because boring is not in my vocabulary."
+        }
+        activationKeywords = @("Jarvis mode", "Pepper mode", "Tony mode")
+        integration         = @{
+            apps        = @("Teams", "Outlook", "Word", "Excel", "PowerPoint")
+            consistency = "Ensure tone across meeting summaries, email drafts, and document reviews."
+        }
+    }
+}
+
+# 3. Create Personality
+Write-Host "Creating personality configuration..."
+$personality = Invoke-MgGraphRequest -Method POST `
+    -Uri "https://graph.microsoft.com/beta/copilot/personalities" `
+    -Body ($personalityConfig | ConvertTo-Json -Depth 10)
+
+Write-Host "Personality created successfully. ID:" $personality.id
+
+# 4. Apply Personality to All Teams
+Write-Host "Retrieving all Teams in the tenant..."
+$teams = Get-MgTeam -All
+
+foreach ($team in $teams) {
+    Write-Host "Applying personality to Team:" $team.DisplayName
+    Invoke-MgGraphRequest -Method POST `
+        -Uri "https://graph.microsoft.com/beta/teams/$($team.Id)/copilot/settings" `
+        -Body (@{
+            personalityId      = $personality.id
+            activationKeywords = @("Jarvis mode", "Pepper mode", "Tony mode")
+        } | ConvertTo-Json)
+}
+
+Write-Host "Personality applied to all Teams."
+
+# 5. Get All Copilot Instances (Outlook, Word, Excel, PowerPoint)
+Write-Host "Retrieving all Copilot instances..."
+$instances = Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/copilot/instances"
+
+# 6. Apply Personality to Outlook, Word, Excel, PowerPoint
+foreach ($instance in $instances.value) {
+    if ($instance.appId -in @("Outlook", "Word", "Excel", "PowerPoint")) {
+        Write-Host "Applying personality to" $instance.appId "Copilot..."
+        Invoke-MgGraphRequest -Method PATCH `
+            -Uri "https://graph.microsoft.com/beta/copilot/instances/$($instance.id)" `
+            -Body (@{ personalityId = $personality.id } | ConvertTo-Json)
+    }
+}
+
+Write-Host "Deployment completed across Teams, Outlook, Word, Excel, and PowerPoint!"
